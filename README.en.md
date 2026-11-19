@@ -70,7 +70,7 @@ chart-kit --version
 Output like this means the CLI is installed:
 
 ```text
-chart-kit 0.2.7 (contract 0.1)
+chart-kit 0.2.8 (contract 0.1)
 ```
 
 ### 2. Install one Agent skill
@@ -80,40 +80,32 @@ The skill ships inside the npm package, so the copy you install always matches t
 #### 2.1 Codex
 
 ```bash
-node -e "const cp=require('child_process'),fs=require('fs'),os=require('os'),path=require('path');const root=cp.execSync('npm root -g').toString().trim();const src=path.join(root,'@dztabel','chartkit','skills','chartkit-report-figure');const dest=path.join(os.homedir(),'.agents','skills','chartkit-report-figure');fs.rmSync(dest,{recursive:true,force:true});fs.mkdirSync(path.dirname(dest),{recursive:true});fs.cpSync(src,dest,{recursive:true});console.log('Codex skill installed from: '+src);"
+chart-kit sync-skill --to "~/.agents/skills"
 ```
 
 Check the Codex skill installation:
 
 ```bash
-node -e "const fs=require('fs'),os=require('os'),path=require('path');const p=path.join(os.homedir(),'.agents','skills','chartkit-report-figure','SKILL.md');if(!fs.existsSync(p))process.exit(1);console.log('Codex skill installed');"
+chart-kit sync-skill --check --to "~/.agents/skills"
 ```
 
-Expected output:
-
-```text
-Codex skill installed
-```
+A check result of `"ok": true` confirms that the installed files match this CLI.
 
 Open Codex and type `$chartkit-report-figure`. If the skill can be selected with `Tab`, it is ready. If it does not appear, press `Cmd+K` / `Ctrl+K`, choose `Force Reload Skills`, or reopen Codex.
 
 #### 2.2 Claude Code
 
 ```bash
-node -e "const cp=require('child_process'),fs=require('fs'),os=require('os'),path=require('path');const root=cp.execSync('npm root -g').toString().trim();const src=path.join(root,'@dztabel','chartkit','skills','chartkit-report-figure');const dest=path.join(os.homedir(),'.claude','skills','chartkit-report-figure');fs.rmSync(dest,{recursive:true,force:true});fs.mkdirSync(path.dirname(dest),{recursive:true});fs.cpSync(src,dest,{recursive:true});console.log('Claude Code skill installed from: '+src);"
+chart-kit sync-skill --to "~/.claude/skills"
 ```
 
 Check the Claude Code skill installation:
 
 ```bash
-node -e "const fs=require('fs'),os=require('os'),path=require('path');const p=path.join(os.homedir(),'.claude','skills','chartkit-report-figure','SKILL.md');if(!fs.existsSync(p))process.exit(1);console.log('Claude Code skill installed');"
+chart-kit sync-skill --check --to "~/.claude/skills"
 ```
 
-Expected output:
-
-```text
-Claude Code skill installed
-```
+A check result of `"ok": true` confirms that the installed files match this CLI.
 
 Open Claude Code and type `/chartkit-report-figure`. If the skill can be selected, it is ready. If it does not appear, run `/reload-skills` and try again. Older Claude Code versions may need a window restart.
 

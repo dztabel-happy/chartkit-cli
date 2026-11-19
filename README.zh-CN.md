@@ -70,50 +70,42 @@ chart-kit --version
 出现类似输出代表 CLI 安装成功：
 
 ```text
-chart-kit 0.2.7 (contract 0.1)
+chart-kit 0.2.8 (contract 0.1)
 ```
 
 ### 2. 安装 Agent skill（二选一）
 
-skill 随 npm 包一起发布，安装到本地的 skill 永远与刚安装的 CLI 版本一致。下面的命令会把它从全局 npm 包复制到你的 agent skill 目录（升级 CLI 后重新执行一次即可）。
+skill 随 npm 包发布。用刚安装的 CLI 将入口和参考文件同步到 Agent 目录。升级 CLI 后重新执行同步和检查。
 
 #### 2.1 Codex
 
 ```bash
-node -e "const cp=require('child_process'),fs=require('fs'),os=require('os'),path=require('path');const root=cp.execSync('npm root -g').toString().trim();const src=path.join(root,'@dztabel','chartkit','skills','chartkit-report-figure');const dest=path.join(os.homedir(),'.agents','skills','chartkit-report-figure');fs.rmSync(dest,{recursive:true,force:true});fs.mkdirSync(path.dirname(dest),{recursive:true});fs.cpSync(src,dest,{recursive:true});console.log('Codex skill installed from: '+src);"
+chart-kit sync-skill --to "~/.agents/skills"
 ```
 
 检查 Codex skill 是否安装成功，在终端中输入：
 
 ```bash
-node -e "const fs=require('fs'),os=require('os'),path=require('path');const p=path.join(os.homedir(),'.agents','skills','chartkit-report-figure','SKILL.md');if(!fs.existsSync(p))process.exit(1);console.log('Codex skill installed');"
+chart-kit sync-skill --check --to "~/.agents/skills"
 ```
 
-出现以下输出代表成功：
-
-```text
-Codex skill installed
-```
+检查返回 `"ok": true` 即表示安装副本与该 CLI 的配套文件一致。
 
 打开 Codex 后输入 `$chartkit-report-figure`。能按 `Tab` 选中该 skill，代表可用。若未出现，按 `Cmd+K` / `Ctrl+K` 选择 `Force Reload Skills`，或重新打开 Codex。
 
 #### 2.2 Claude Code
 
 ```bash
-node -e "const cp=require('child_process'),fs=require('fs'),os=require('os'),path=require('path');const root=cp.execSync('npm root -g').toString().trim();const src=path.join(root,'@dztabel','chartkit','skills','chartkit-report-figure');const dest=path.join(os.homedir(),'.claude','skills','chartkit-report-figure');fs.rmSync(dest,{recursive:true,force:true});fs.mkdirSync(path.dirname(dest),{recursive:true});fs.cpSync(src,dest,{recursive:true});console.log('Claude Code skill installed from: '+src);"
+chart-kit sync-skill --to "~/.claude/skills"
 ```
 
 检查 Claude Code skill 是否安装成功，在终端中输入：
 
 ```bash
-node -e "const fs=require('fs'),os=require('os'),path=require('path');const p=path.join(os.homedir(),'.claude','skills','chartkit-report-figure','SKILL.md');if(!fs.existsSync(p))process.exit(1);console.log('Claude Code skill installed');"
+chart-kit sync-skill --check --to "~/.claude/skills"
 ```
 
-出现以下输出代表成功：
-
-```text
-Claude Code skill installed
-```
+检查返回 `"ok": true` 即表示安装副本与该 CLI 的配套文件一致。
 
 打开 Claude Code 后输入 `/chartkit-report-figure`。能选中该 skill，代表可用。若未出现，输入 `/reload-skills` 后重试；旧版本 Claude Code 可重新打开窗口。
 

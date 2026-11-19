@@ -63,7 +63,7 @@ jobs:
       matrix:
         include:
           - platform: darwin-arm64
-            os: macos-14
+            os: macos-15
             binary: dist/chart-kit/chart-kit
             package-dir: npm/platform-packages/darwin-arm64
           - platform: linux-x64

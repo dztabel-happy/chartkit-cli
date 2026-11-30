@@ -1,5 +1,5 @@
 name: Release ChartKit
-run-name: ${{ inputs.publish && 'Publish' || 'Rehearse' }} ChartKit ${{ inputs.core_sha }}
+run-name: ${{ inputs.verify_only && 'Verify' || inputs.publish && 'Publish' || 'Rehearse' }} ChartKit ${{ inputs.core_sha }}
 
 on:
   workflow_dispatch:
@@ -8,6 +8,10 @@ on:
         description: Full private ChartKit commit SHA (40 lowercase hex characters)
         required: true
         type: string
+      verify_only:
+        description: Run the test suite on all supported platforms
+        default: false
+        type: boolean
       publish:
         description: Publish the tarballs accepted in a successful rehearsal
         default: false
@@ -21,7 +25,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: chartkit-npm-release
+  group: ${{ inputs.verify_only && format('chartkit-verify-{0}', inputs.core_sha) || 'chartkit-npm-release' }}
   cancel-in-progress: false
 
 env:
@@ -34,8 +38,10 @@ jobs:
     steps:
       - name: Check release identity
         shell: bash
+        env:
+          CONFLICTING_MODES: ${{ inputs.verify_only && inputs.publish }}
         run: |
-          [[ "$GITHUB_REF" == refs/heads/main && "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_REF" == refs/heads/main && "$CORE_SHA" =~ ^[0-9a-f]{40}$ && "$CONFLICTING_MODES" == false ]]
       - name: Match the rehearsal to both immutable commits
         if: inputs.publish
         env:
@@ -49,21 +55,73 @@ jobs:
               .path == ".github/workflows/release.yml" and .head_branch == "main" and
               .head_sha == $public and .display_title == ("Rehearse ChartKit " + $core)'
 
-  main-package:
+  verify:
     needs: candidate
     if: ${{ !inputs.publish }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: &platforms
+        include:
+          - platform: darwin-arm64
+            os: macos-15
+          - platform: linux-x64
+            os: ubuntu-latest
+          - platform: windows-x64
+            os: windows-latest
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      # A quiet checkout keeps private commit subjects out of the public log.
+      - &checkout-core
+        name: Check out the reviewed commit
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.CORE_DEPLOY_KEY }}
+        run: |
+          umask 077
+          key=$(mktemp)
+          hosts=$(mktemp)
+          trap 'rm -f -- "$key" "$hosts"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$key"
+          unset DEPLOY_KEY
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$hosts"
+          git init -q
+          git remote add origin git@github.com:dztabel-happy/chartkit-cli-core.git
+          GIT_SSH_COMMAND="/usr/bin/ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$hosts' -i '$key'" \
+            git fetch --quiet --no-tags --depth=1 origin "$CORE_SHA"
+          rm -f -- "$key" "$hosts"
+          git checkout --quiet --detach FETCH_HEAD > "$RUNNER_TEMP/checkout.log" 2>&1
+          test "$(git rev-parse HEAD)" = "$CORE_SHA"
+      - &setup-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          repository: dztabel-happy/chartkit-cli-core
-          ssh-key: ${{ secrets.CORE_DEPLOY_KEY }}
-          ref: ${{ inputs.core_sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+          python-version: '3.14'
+      - &setup-node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
           node-version: '24'
           package-manager-cache: false
+      - &setup-uv
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: false
+      - name: Verify locked dependencies and release metadata
+        shell: bash
+        run: uv run --locked --extra dev python scripts/release_preflight.py --metadata-only > "$RUNNER_TEMP/metadata.log" 2>&1
+      - name: Run the complete test suite
+        shell: bash
+        run: |
+          status=0
+          uv run --locked --extra dev python -m pytest -q > "$RUNNER_TEMP/pytest.log" 2>&1 || status=$?
+          tail -n 1 "$RUNNER_TEMP/pytest.log" | grep -Eo '[0-9]+ (passed|skipped|failed|errors?)' || true
+          exit "$status"
+
+  main-package:
+    needs: verify
+    if: ${{ !inputs.publish && !inputs.verify_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout-core
+      - *setup-node
       - name: Pack one main candidate
         run: |
           test "$(git rev-parse HEAD)" = "$CORE_SHA"
@@ -81,34 +139,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: darwin-arm64
-            os: macos-15
-          - platform: linux-x64
-            os: ubuntu-latest
-          - platform: windows-x64
-            os: windows-latest
+      matrix: *platforms
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
-        with:
-          repository: dztabel-happy/chartkit-cli-core
-          ssh-key: ${{ secrets.CORE_DEPLOY_KEY }}
-          ref: ${{ inputs.core_sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.14'
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
-        with:
-          enable-cache: false
+      - *checkout-core
+      - *setup-python
+      - *setup-node
+      - *setup-uv
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: chartkit-${{ inputs.core_sha }}-main
@@ -133,15 +172,10 @@ jobs:
 
   distribution:
     needs: [candidate, platform]
-    if: ${{ !cancelled() && needs.candidate.result == 'success' && (inputs.publish || needs.platform.result == 'success') }}
+    if: ${{ !cancelled() && needs.candidate.result == 'success' && !inputs.verify_only && (inputs.publish || needs.platform.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
-        with:
-          repository: dztabel-happy/chartkit-cli-core
-          ssh-key: ${{ secrets.CORE_DEPLOY_KEY }}
-          ref: ${{ inputs.core_sha }}
-          persist-credentials: false
+      - *checkout-core
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
           node-version: '24'
